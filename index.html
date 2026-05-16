@@ -1,0 +1,672 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NexOS — System Monitor</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Syne:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --bg:#0a0c0f;
+  --bg2:#0f1318;
+  --bg3:#161b22;
+  --bg4:#1e2530;
+  --border:#ffffff0f;
+  --border2:#ffffff1a;
+  --accent:#00d4ff;
+  --accent2:#7c3aed;
+  --accent3:#10b981;
+  --accent4:#f59e0b;
+  --danger:#ef4444;
+  --text:#e2e8f0;
+  --text2:#94a3b8;
+  --text3:#475569;
+  --font:'Syne',sans-serif;
+  --mono:'JetBrains Mono',monospace;
+}
+body{background:var(--bg);color:var(--text);font-family:var(--font);min-height:100vh;overflow-x:hidden}
+
+/* ── SCANLINE OVERLAY ── */
+body::before{content:'';position:fixed;inset:0;background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,0,0,.03) 2px,rgba(0,0,0,.03) 4px);pointer-events:none;z-index:9999}
+
+/* ── TOPBAR ── */
+#topbar{background:var(--bg2);border-bottom:1px solid var(--border2);padding:0 24px;height:56px;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:100}
+.logo{font-size:20px;font-weight:800;letter-spacing:-.5px;color:#fff}
+.logo span{color:var(--accent)}
+.sys-stats{display:flex;gap:24px;align-items:center}
+.stat-pill{display:flex;align-items:center;gap:8px;font-size:12px;font-family:var(--mono)}
+.stat-pill label{color:var(--text3);text-transform:uppercase;letter-spacing:.08em;font-size:10px}
+.stat-pill .val{color:var(--text);font-weight:600}
+.dot-live{width:6px;height:6px;background:var(--accent3);border-radius:50%;animation:pulse 2s infinite}
+@keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.5;transform:scale(.8)}}
+.clock{font-family:var(--mono);font-size:13px;color:var(--accent);font-weight:600;letter-spacing:.05em}
+.hostname{font-size:11px;color:var(--text3);font-family:var(--mono)}
+
+/* ── TABS ── */
+#tabs{background:var(--bg2);border-bottom:1px solid var(--border);padding:0 24px;display:flex;gap:4px}
+.tab{padding:12px 20px;font-size:13px;font-weight:600;color:var(--text3);cursor:pointer;border-bottom:2px solid transparent;transition:.2s;display:flex;align-items:center;gap:8px;letter-spacing:.03em;position:relative}
+.tab:hover{color:var(--text)}
+.tab.active{color:var(--accent);border-bottom-color:var(--accent)}
+.tab-icon{font-size:14px}
+.tab-badge{font-size:10px;background:var(--accent2);color:#fff;padding:1px 6px;border-radius:10px;font-family:var(--mono)}
+
+/* ── PANELS ── */
+#main{padding:24px;max-width:1400px;margin:0 auto}
+.panel{display:none}
+.panel.active{display:block}
+
+/* ── SECTION HEADER ── */
+.sec-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px}
+.sec-title{font-size:22px;font-weight:800;letter-spacing:-.5px}
+.sec-title span{color:var(--accent)}
+.btn{background:transparent;border:1px solid var(--border2);color:var(--text2);padding:8px 16px;border-radius:6px;font-family:var(--font);font-size:12px;font-weight:600;cursor:pointer;transition:.15s;letter-spacing:.05em;text-transform:uppercase}
+.btn:hover{border-color:var(--accent);color:var(--accent)}
+.btn-danger:hover{border-color:var(--danger);color:var(--danger)}
+.btn-success{border-color:var(--accent3);color:var(--accent3)}
+.btn-success:hover{background:var(--accent3)20;border-color:var(--accent3)}
+
+/* ── GRID CARDS ── */
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+.card{background:var(--bg3);border:1px solid var(--border);border-radius:10px;padding:20px}
+.card-sm{background:var(--bg3);border:1px solid var(--border);border-radius:10px;padding:16px}
+
+/* ── METRIC CARD ── */
+.metric-card{background:var(--bg3);border:1px solid var(--border);border-radius:10px;padding:20px;position:relative;overflow:hidden}
+.metric-card::before{content:'';position:absolute;top:0;left:0;right:0;height:2px}
+.metric-card.blue::before{background:linear-gradient(90deg,var(--accent),transparent)}
+.metric-card.purple::before{background:linear-gradient(90deg,var(--accent2),transparent)}
+.metric-card.green::before{background:linear-gradient(90deg,var(--accent3),transparent)}
+.metric-card.amber::before{background:linear-gradient(90deg,var(--accent4),transparent)}
+.metric-label{font-size:10px;text-transform:uppercase;letter-spacing:.1em;color:var(--text3);margin-bottom:8px;font-weight:600}
+.metric-val{font-size:28px;font-weight:800;letter-spacing:-1px;color:#fff}
+.metric-sub{font-size:12px;color:var(--text3);margin-top:4px;font-family:var(--mono)}
+
+/* ── PROGRESS BARS ── */
+.prog-wrap{margin:12px 0}
+.prog-header{display:flex;justify-content:space-between;margin-bottom:6px;font-size:12px}
+.prog-label{color:var(--text2);font-family:var(--mono)}
+.prog-val{color:var(--text3);font-family:var(--mono)}
+.prog-bar{height:6px;background:var(--bg4);border-radius:3px;overflow:hidden}
+.prog-fill{height:100%;border-radius:3px;transition:width .5s ease}
+.fill-blue{background:linear-gradient(90deg,var(--accent),#0ea5e9)}
+.fill-purple{background:linear-gradient(90deg,var(--accent2),#a855f7)}
+.fill-green{background:linear-gradient(90deg,var(--accent3),#34d399)}
+.fill-amber{background:linear-gradient(90deg,var(--accent4),#fbbf24)}
+.fill-danger{background:linear-gradient(90deg,var(--danger),#f87171)}
+
+/* ── PROCESS TABLE ── */
+.tbl-wrap{background:var(--bg3);border:1px solid var(--border);border-radius:10px;overflow:hidden}
+table{width:100%;border-collapse:collapse}
+thead tr{background:var(--bg4);border-bottom:1px solid var(--border2)}
+th{padding:10px 16px;text-align:left;font-size:10px;text-transform:uppercase;letter-spacing:.1em;color:var(--text3);font-weight:600}
+tbody tr{border-bottom:1px solid var(--border);transition:.15s}
+tbody tr:hover{background:var(--bg4)}
+tbody tr:last-child{border-bottom:none}
+td{padding:10px 16px;font-size:13px;font-family:var(--mono)}
+td.name{color:var(--text);font-weight:600;font-family:var(--font)}
+td.pid{color:var(--text3)}
+td.cpu{color:var(--accent)}
+td.mem{color:var(--accent3)}
+.status-badge{font-size:10px;padding:2px 8px;border-radius:20px;font-weight:600;letter-spacing:.05em}
+.s-running{background:#10b98120;color:var(--accent3)}
+.s-sleeping{background:#94a3b815;color:var(--text3)}
+.s-other{background:#f59e0b20;color:var(--accent4)}
+.kill-btn{background:transparent;border:1px solid var(--border2);color:var(--text3);padding:3px 10px;border-radius:4px;font-size:11px;cursor:pointer;transition:.15s;font-family:var(--mono)}
+.kill-btn:hover{border-color:var(--danger);color:var(--danger)}
+.search-row{display:flex;gap:12px;margin-bottom:16px;align-items:center}
+input[type=text]{background:var(--bg3);border:1px solid var(--border2);color:var(--text);padding:9px 14px;border-radius:6px;font-family:var(--mono);font-size:13px;outline:none;transition:.15s}
+input[type=text]:focus{border-color:var(--accent)}
+input[type=text]::placeholder{color:var(--text3)}
+
+/* ── FILE MANAGER ── */
+.fm-layout{display:grid;grid-template-columns:280px 1fr;gap:16px}
+.fm-sidebar{background:var(--bg3);border:1px solid var(--border);border-radius:10px;padding:16px}
+.fm-sidebar h3{font-size:11px;text-transform:uppercase;letter-spacing:.1em;color:var(--text3);margin-bottom:12px;font-weight:600}
+.fm-main{background:var(--bg3);border:1px solid var(--border);border-radius:10px;overflow:hidden;display:flex;flex-direction:column}
+.fm-toolbar{padding:12px 16px;border-bottom:1px solid var(--border);display:flex;gap:8px;align-items:center}
+.fm-breadcrumb{font-family:var(--mono);font-size:12px;color:var(--text3);flex:1}
+.fm-breadcrumb span{color:var(--accent)}
+.fm-list{flex:1;overflow-y:auto;max-height:400px}
+.fm-row{display:flex;align-items:center;padding:10px 16px;border-bottom:1px solid var(--border);gap:12px;cursor:pointer;transition:.15s}
+.fm-row:hover{background:var(--bg4)}
+.fm-icon{font-size:16px;width:24px;text-align:center}
+.fm-name{flex:1;font-size:13px;color:var(--text)}
+.fm-meta{font-size:11px;color:var(--text3);font-family:var(--mono)}
+.fm-actions{display:flex;gap:4px}
+.fm-btn{background:transparent;border:1px solid var(--border);color:var(--text3);padding:2px 8px;border-radius:4px;font-size:11px;cursor:pointer;transition:.15s}
+.fm-btn:hover{border-color:var(--danger);color:var(--danger)}
+.editor-area{background:var(--bg3);border:1px solid var(--border);border-radius:10px;padding:16px;margin-top:16px;display:none}
+.editor-area.show{display:block}
+.editor-area h3{font-size:12px;color:var(--text3);margin-bottom:10px;font-family:var(--mono)}
+textarea{width:100%;background:var(--bg4);border:1px solid var(--border);color:var(--text);padding:12px;border-radius:6px;font-family:var(--mono);font-size:12px;line-height:1.6;resize:vertical;min-height:160px;outline:none}
+textarea:focus{border-color:var(--accent)}
+.new-file-row{display:flex;gap:8px;margin-bottom:12px}
+.new-file-row input{flex:1}
+
+/* ── TERMINAL ── */
+.terminal-wrap{background:#050709;border:1px solid var(--border2);border-radius:10px;overflow:hidden}
+.term-header{background:var(--bg4);padding:10px 16px;display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--border)}
+.term-dot{width:10px;height:10px;border-radius:50%}
+.term-title{font-family:var(--mono);font-size:12px;color:var(--text3);flex:1}
+.term-body{padding:16px;font-family:var(--mono);font-size:13px;line-height:1.7;min-height:320px;max-height:420px;overflow-y:auto}
+.term-output{color:#94a3b8;white-space:pre-wrap;word-break:break-all}
+.term-output .cmd-echo{color:var(--accent);font-weight:600}
+.term-output .err{color:var(--danger)}
+.term-input-row{display:flex;align-items:center;gap:0;border-top:1px solid var(--border);background:var(--bg4)}
+.term-prompt{padding:10px 0 10px 16px;font-family:var(--mono);font-size:13px;color:var(--accent);font-weight:600;white-space:nowrap}
+#term-input{background:transparent;border:none;color:#e2e8f0;font-family:var(--mono);font-size:13px;flex:1;padding:10px 8px;outline:none}
+
+/* ── I/O SECTION ── */
+.io-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.disk-bar-row{margin:8px 0}
+.disk-bar-row .hdr{display:flex;justify-content:space-between;font-size:11px;margin-bottom:5px;font-family:var(--mono)}
+.device-label{color:var(--text2)}
+.core-grid{display:grid;grid-template-columns:repeat(8,1fr);gap:4px;margin-top:8px}
+.core-cell{background:var(--bg4);border-radius:4px;padding:4px;text-align:center;font-size:9px;font-family:var(--mono)}
+.core-cell .cv{font-size:11px;font-weight:600;color:var(--accent)}
+.tag{display:inline-flex;align-items:center;gap:6px;background:var(--bg4);border:1px solid var(--border);border-radius:20px;padding:4px 12px;font-size:11px;font-family:var(--mono);margin:3px}
+
+/* ── MODAL ── */
+#modal{position:fixed;inset:0;background:#000000aa;z-index:200;display:none;align-items:center;justify-content:center}
+#modal.show{display:flex}
+.modal-box{background:var(--bg3);border:1px solid var(--border2);border-radius:12px;padding:24px;min-width:340px;max-width:500px}
+.modal-box h3{font-size:16px;font-weight:700;margin-bottom:16px}
+.modal-box input,.modal-box textarea{width:100%;margin-bottom:10px}
+.modal-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:8px}
+
+/* ── SCROLLBAR ── */
+::-webkit-scrollbar{width:6px;height:6px}
+::-webkit-scrollbar-track{background:var(--bg)}
+::-webkit-scrollbar-thumb{background:var(--bg4);border-radius:3px}
+::-webkit-scrollbar-thumb:hover{background:var(--border2)}
+
+/* ── TOAST ── */
+#toast{position:fixed;bottom:24px;right:24px;z-index:300;display:flex;flex-direction:column;gap:8px}
+.toast-item{background:var(--bg3);border:1px solid var(--border2);border-radius:8px;padding:12px 16px;font-size:13px;min-width:240px;animation:slideIn .2s ease;display:flex;align-items:center;gap:8px}
+.toast-item.ok{border-left:3px solid var(--accent3)}
+.toast-item.err{border-left:3px solid var(--danger)}
+@keyframes slideIn{from{transform:translateX(20px);opacity:0}to{transform:translateX(0);opacity:1}}
+
+.refresh-spin{animation:spin .6s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+.empty-state{text-align:center;padding:48px;color:var(--text3);font-size:13px}
+.empty-state .big{font-size:32px;margin-bottom:8px}
+
+/* responsive */
+@media(max-width:900px){.grid4,.grid3,.grid2,.io-grid,.fm-layout{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+
+<!-- TOPBAR -->
+<div id="topbar">
+  <div style="display:flex;align-items:center;gap:20px">
+    <div class="logo">Nex<span>OS</span></div>
+    <div class="hostname" id="hostname">loading...</div>
+  </div>
+  <div class="sys-stats">
+    <div class="stat-pill"><div class="dot-live"></div><label>CPU</label><span class="val" id="hdr-cpu">—%</span></div>
+    <div class="stat-pill"><label>RAM</label><span class="val" id="hdr-mem">—%</span></div>
+    <div class="stat-pill"><label>Processes</label><span class="val" id="hdr-procs">—</span></div>
+    <div class="stat-pill"><label>Uptime</label><span class="val" id="hdr-up">—</span></div>
+    <div class="clock" id="hdr-time">00:00:00</div>
+  </div>
+</div>
+
+<!-- TABS -->
+<div id="tabs">
+  <div class="tab active" onclick="switchTab('processes')"><span class="tab-icon">⚙</span> Processes <span class="tab-badge" id="proc-count">0</span></div>
+  <div class="tab" onclick="switchTab('memory')"><span class="tab-icon">◈</span> Memory</div>
+  <div class="tab" onclick="switchTab('filesystem')"><span class="tab-icon">◫</span> File System</div>
+  <div class="tab" onclick="switchTab('io')"><span class="tab-icon">⬡</span> I/O Devices</div>
+  <div class="tab" onclick="switchTab('terminal')"><span class="tab-icon">▸</span> Terminal</div>
+</div>
+
+<!-- MAIN -->
+<div id="main">
+
+<!-- ═══ PROCESSES ═══ -->
+<div id="panel-processes" class="panel active">
+  <div class="sec-header">
+    <div class="sec-title">Process <span>Manager</span></div>
+    <button class="btn" onclick="loadProcesses()">↺ Refresh</button>
+  </div>
+  <div class="search-row">
+    <input type="text" id="proc-search" placeholder="Search by name or PID..." oninput="filterProcs()" style="width:280px">
+    <span style="font-size:12px;color:var(--text3);font-family:var(--mono)" id="proc-showing"></span>
+  </div>
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th>PID</th><th>Name</th><th>Status</th><th>CPU %</th><th>MEM %</th><th>Started</th><th>Action</th></tr></thead>
+      <tbody id="proc-tbody"></tbody>
+    </table>
+  </div>
+</div>
+
+<!-- ═══ MEMORY ═══ -->
+<div id="panel-memory" class="panel">
+  <div class="sec-header">
+    <div class="sec-title">Memory <span>Management</span></div>
+    <button class="btn" onclick="loadMemory()">↺ Refresh</button>
+  </div>
+  <div class="grid4" style="margin-bottom:16px">
+    <div class="metric-card blue"><div class="metric-label">Total RAM</div><div class="metric-val" id="mem-total">—</div><div class="metric-sub">Physical memory</div></div>
+    <div class="metric-card danger" style="--danger:#ef4444"><div class="metric-label">Used</div><div class="metric-val" id="mem-used">—</div><div class="metric-sub" id="mem-pct">—</div></div>
+    <div class="metric-card green"><div class="metric-label">Available</div><div class="metric-val" id="mem-free">—</div><div class="metric-sub">Free to allocate</div></div>
+    <div class="metric-card amber"><div class="metric-label">Swap</div><div class="metric-val" id="swap-used">—</div><div class="metric-sub" id="swap-pct">—</div></div>
+  </div>
+  <div class="grid2">
+    <div class="card">
+      <div style="font-size:13px;font-weight:700;margin-bottom:16px;color:var(--text2)">RAM UTILIZATION</div>
+      <div class="prog-wrap">
+        <div class="prog-header"><span class="prog-label">Used</span><span class="prog-val" id="ram-bar-val">—</span></div>
+        <div class="prog-bar"><div class="prog-fill fill-blue" id="ram-bar" style="width:0%"></div></div>
+      </div>
+      <div class="prog-wrap">
+        <div class="prog-header"><span class="prog-label">Swap Used</span><span class="prog-val" id="swap-bar-val">—</span></div>
+        <div class="prog-bar"><div class="prog-fill fill-purple" id="swap-bar" style="width:0%"></div></div>
+      </div>
+      <div id="mem-visual" style="margin-top:20px"></div>
+    </div>
+    <div class="card">
+      <div style="font-size:13px;font-weight:700;margin-bottom:16px;color:var(--text2)">TOP MEMORY CONSUMERS</div>
+      <div id="mem-procs"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ FILE SYSTEM ═══ -->
+<div id="panel-filesystem" class="panel">
+  <div class="sec-header">
+    <div class="sec-title">File <span>System</span></div>
+  </div>
+  <div class="fm-layout">
+    <div class="fm-sidebar">
+      <h3>New Item</h3>
+      <div class="new-file-row">
+        <input type="text" id="new-name" placeholder="filename.txt or folder/">
+        <button class="btn btn-success" onclick="createItem()">+ Add</button>
+      </div>
+      <h3 style="margin-top:16px">Info</h3>
+      <div style="font-size:12px;color:var(--text3);line-height:1.8;font-family:var(--mono)">
+        Root: ~/OS_Filesystem<br>
+        Click file → edit<br>
+        Click folder → open<br>
+        End name with / → folder
+      </div>
+    </div>
+    <div>
+      <div class="fm-main">
+        <div class="fm-toolbar">
+          <button class="btn" onclick="goUp()" style="padding:5px 12px">↑ Up</button>
+          <div class="fm-breadcrumb">/<span id="fm-path">/</span></div>
+          <button class="btn" onclick="loadFiles()">↺</button>
+        </div>
+        <div class="fm-list" id="fm-list"></div>
+      </div>
+      <div class="editor-area" id="editor-area">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
+          <h3 id="editor-title">editor</h3>
+          <div style="display:flex;gap:8px">
+            <button class="btn btn-success" onclick="saveFile()">Save</button>
+            <button class="btn" onclick="closeEditor()">✕ Close</button>
+          </div>
+        </div>
+        <textarea id="editor-content" rows="12"></textarea>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ I/O DEVICES ═══ -->
+<div id="panel-io" class="panel">
+  <div class="sec-header">
+    <div class="sec-title">I/O <span>Devices</span></div>
+    <button class="btn" onclick="loadIO()">↺ Refresh</button>
+  </div>
+  <div id="io-content"></div>
+</div>
+
+<!-- ═══ TERMINAL ═══ -->
+<div id="panel-terminal" class="panel">
+  <div class="sec-header">
+    <div class="sec-title">System <span>Terminal</span></div>
+    <button class="btn" onclick="clearTerm()">Clear</button>
+  </div>
+  <div class="terminal-wrap">
+    <div class="term-header">
+      <div class="term-dot" style="background:#ef4444"></div>
+      <div class="term-dot" style="background:#f59e0b"></div>
+      <div class="term-dot" style="background:#10b981"></div>
+      <span class="term-title">nexos — bash — cwd: ~/OS_Filesystem</span>
+    </div>
+    <div class="term-body" id="term-body">
+      <div class="term-output">NexOS Terminal v1.0  —  Type <span style="color:var(--accent)">help</span> for commands
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+</div>
+    </div>
+    <div class="term-input-row">
+      <div class="term-prompt">nexos@sim:~$</div>
+      <input id="term-input" type="text" autocomplete="off" spellcheck="false" placeholder="enter command...">
+    </div>
+  </div>
+</div>
+
+</div><!-- /main -->
+
+<!-- MODAL -->
+<div id="modal">
+  <div class="modal-box">
+    <h3 id="modal-title">New File</h3>
+    <input type="text" id="modal-input" placeholder="Name..." style="background:var(--bg4)">
+    <textarea id="modal-content" placeholder="Content (optional)" rows="4" style="background:var(--bg4)"></textarea>
+    <div class="modal-actions">
+      <button class="btn" onclick="closeModal()">Cancel</button>
+      <button class="btn btn-success" onclick="confirmModal()">Create</button>
+    </div>
+  </div>
+</div>
+
+<!-- TOAST -->
+<div id="toast"></div>
+
+<script>
+// ─── STATE ────────────────────────────────────────────────────────────────────
+let allProcs=[], currentPath="", editingFile="", termHistory=[], histIdx=-1;
+
+// ─── TABS ─────────────────────────────────────────────────────────────────────
+function switchTab(name){
+  document.querySelectorAll('.tab').forEach((t,i)=>{
+    t.classList.toggle('active', ['processes','memory','filesystem','io','terminal'][i]===name)
+  });
+  document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+  document.getElementById('panel-'+name).classList.add('active');
+  if(name==='processes')loadProcesses();
+  if(name==='memory')loadMemory();
+  if(name==='filesystem')loadFiles();
+  if(name==='io')loadIO();
+  if(name==='terminal')document.getElementById('term-input').focus();
+}
+
+// ─── TOAST ────────────────────────────────────────────────────────────────────
+function toast(msg,type='ok'){
+  const d=document.createElement('div');
+  d.className='toast-item '+type;
+  d.textContent=(type==='ok'?'✓ ':'✗ ')+msg;
+  document.getElementById('toast').appendChild(d);
+  setTimeout(()=>d.remove(),3000);
+}
+
+// ─── HEADER STATS ─────────────────────────────────────────────────────────────
+async function loadStats(){
+  try{
+    const r=await fetch('/api/stats');
+    const d=await r.json();
+    document.getElementById('hdr-cpu').textContent=d.cpu+'%';
+    document.getElementById('hdr-mem').textContent=d.mem+'%';
+    document.getElementById('hdr-procs').textContent=d.processes;
+    document.getElementById('hdr-up').textContent=d.uptime;
+    document.getElementById('hdr-time').textContent=d.time;
+    document.getElementById('hostname').textContent=d.hostname;
+  }catch(e){}
+}
+
+// ─── PROCESSES ────────────────────────────────────────────────────────────────
+async function loadProcesses(){
+  const tbody=document.getElementById('proc-tbody');
+  tbody.innerHTML='<tr><td colspan="7" style="text-align:center;color:var(--text3);padding:24px;font-family:var(--mono)">Loading...</td></tr>';
+  const r=await fetch('/api/processes');
+  allProcs=await r.json();
+  document.getElementById('proc-count').textContent=allProcs.length;
+  renderProcs(allProcs);
+}
+
+function renderProcs(list){
+  const tbody=document.getElementById('proc-tbody');
+  document.getElementById('proc-showing').textContent='Showing '+list.length+' processes';
+  if(!list.length){tbody.innerHTML='<tr><td colspan="7"><div class="empty-state"><div class="big">⚙</div>No results</div></td></tr>';return;}
+  tbody.innerHTML=list.map(p=>`
+    <tr>
+      <td class="pid">${p.pid}</td>
+      <td class="name">${p.name}</td>
+      <td><span class="status-badge ${p.status==='running'?'s-running':p.status==='sleeping'?'s-sleeping':'s-other'}">${p.status}</span></td>
+      <td class="cpu">${p.cpu}%</td>
+      <td class="mem">${p.mem}%</td>
+      <td style="color:var(--text3);font-size:12px">${p.started}</td>
+      <td><button class="kill-btn" onclick="killProc(${p.pid},'${p.name.replace(/'/g,"\\'")}')">Kill</button></td>
+    </tr>`).join('');
+}
+
+function filterProcs(){
+  const q=document.getElementById('proc-search').value.toLowerCase();
+  renderProcs(allProcs.filter(p=>p.name.toLowerCase().includes(q)||String(p.pid).includes(q)));
+}
+
+async function killProc(pid,name){
+  if(!confirm(`Kill process "${name}" (${pid})?`))return;
+  const r=await fetch('/api/process/kill/'+pid,{method:'POST'});
+  const d=await r.json();
+  toast(d.msg, d.ok?'ok':'err');
+  if(d.ok)setTimeout(loadProcesses,500);
+}
+
+// ─── MEMORY ───────────────────────────────────────────────────────────────────
+async function loadMemory(){
+  const r=await fetch('/api/memory');
+  const d=await r.json();
+  document.getElementById('mem-total').textContent=d.total_gb+' GB';
+  document.getElementById('mem-used').textContent=d.used_gb+' GB';
+  document.getElementById('mem-pct').textContent=d.percent+'% used';
+  document.getElementById('mem-free').textContent=d.free_gb+' GB';
+  document.getElementById('swap-used').textContent=Math.round(d.swap_used/1e6)+' MB';
+  document.getElementById('swap-pct').textContent=d.swap_percent+'% used';
+  document.getElementById('ram-bar').style.width=d.percent+'%';
+  document.getElementById('ram-bar-val').textContent=d.percent+'%';
+  document.getElementById('swap-bar').style.width=d.swap_percent+'%';
+  document.getElementById('swap-bar-val').textContent=d.swap_percent+'%';
+
+  // color the RAM bar by usage
+  const bar=document.getElementById('ram-bar');
+  bar.className='prog-fill '+(d.percent>80?'fill-danger':d.percent>60?'fill-amber':'fill-blue');
+
+  // block visualization
+  const total=100, used=Math.round(d.percent);
+  let html='<div style="display:flex;flex-wrap:wrap;gap:3px;margin-top:8px">';
+  for(let i=0;i<total;i++) html+=`<div style="width:10px;height:10px;border-radius:2px;background:${i<used?(d.percent>80?'var(--danger)':d.percent>60?'var(--accent4)':'var(--accent)'):'var(--bg4)'}"></div>`;
+  html+='</div><div style="font-size:11px;color:var(--text3);margin-top:8px;font-family:var(--mono)">Each block = 1% of total RAM</div>';
+  document.getElementById('mem-visual').innerHTML=html;
+
+  // top memory processes
+  const procs=allProcs.length?allProcs:[...(await fetch('/api/processes').then(r=>r.json()))];
+  const top=procs.sort((a,b)=>b.mem-a.mem).slice(0,8);
+  document.getElementById('mem-procs').innerHTML=top.map(p=>`
+    <div class="prog-wrap">
+      <div class="prog-header"><span class="prog-label">${p.name.substring(0,22)}</span><span class="prog-val">${p.mem}%</span></div>
+      <div class="prog-bar"><div class="prog-fill fill-purple" style="width:${Math.min(p.mem*5,100)}%"></div></div>
+    </div>`).join('');
+}
+
+// ─── FILE SYSTEM ──────────────────────────────────────────────────────────────
+async function loadFiles(path){
+  if(path!==undefined)currentPath=path;
+  document.getElementById('fm-path').textContent='/'+currentPath;
+  const r=await fetch('/api/files?path='+encodeURIComponent(currentPath));
+  const d=await r.json();
+  if(d.error){toast(d.error,'err');return;}
+  const list=document.getElementById('fm-list');
+  if(!d.items.length){list.innerHTML='<div class="empty-state"><div class="big">📁</div>Empty folder</div>';return;}
+  list.innerHTML=d.items.map(item=>`
+    <div class="fm-row" onclick="fmClick('${item.path.replace(/\\/g,'/')}','${item.type}')">
+      <div class="fm-icon">${item.type==='folder'?'📁':'📄'}</div>
+      <div class="fm-name">${item.name}</div>
+      <div class="fm-meta">${item.type==='file'?formatBytes(item.size):''} ${item.modified}</div>
+      <div class="fm-actions" onclick="event.stopPropagation()">
+        <button class="fm-btn" onclick="deleteItem('${item.path.replace(/\\/g,'/')}','${item.name}')">✕</button>
+      </div>
+    </div>`).join('');
+}
+
+function formatBytes(b){if(!b)return'0 B';const k=1024;const s=['B','KB','MB','GB'];const i=Math.floor(Math.log(b)/Math.log(k));return(b/Math.pow(k,i)).toFixed(1)+' '+s[i];}
+
+function fmClick(path,type){
+  if(type==='folder'){closeEditor();loadFiles(path);}
+  else openEditor(path);
+}
+
+function goUp(){
+  const parts=currentPath.split('/').filter(Boolean);
+  parts.pop();
+  loadFiles(parts.join('/'));
+}
+
+async function openEditor(path){
+  const r=await fetch('/api/files/read?path='+encodeURIComponent(path));
+  const d=await r.json();
+  if(d.error){toast(d.error,'err');return;}
+  editingFile=path;
+  document.getElementById('editor-title').textContent='editing: '+path;
+  document.getElementById('editor-content').value=d.content;
+  document.getElementById('editor-area').classList.add('show');
+}
+
+function closeEditor(){document.getElementById('editor-area').classList.remove('show');editingFile='';}
+
+async function saveFile(){
+  const content=document.getElementById('editor-content').value;
+  const r=await fetch('/api/files/write',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path:editingFile,content})});
+  const d=await r.json();
+  toast(d.ok?'File saved':'Error: '+d.msg, d.ok?'ok':'err');
+}
+
+async function createItem(){
+  let name=document.getElementById('new-name').value.trim();
+  if(!name)return;
+  const isFolder=name.endsWith('/');
+  if(isFolder)name=name.slice(0,-1);
+  const path=(currentPath?currentPath+'/':'')+name;
+  const r=await fetch('/api/files/create',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path,type:isFolder?'folder':'file',content:''})});
+  const d=await r.json();
+  toast(d.ok?'Created: '+name:'Error: '+d.msg, d.ok?'ok':'err');
+  if(d.ok){document.getElementById('new-name').value='';loadFiles();}
+}
+
+async function deleteItem(path,name){
+  if(!confirm('Delete "'+name+'"?'))return;
+  const r=await fetch('/api/files/delete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path})});
+  const d=await r.json();
+  toast(d.ok?'Deleted: '+name:'Error: '+d.msg, d.ok?'ok':'err');
+  if(d.ok)loadFiles();
+}
+
+// ─── I/O DEVICES ──────────────────────────────────────────────────────────────
+async function loadIO(){
+  const r=await fetch('/api/io');
+  const d=await r.json();
+  let html=`<div class="io-grid">`;
+
+  // Disks
+  html+=`<div class="card"><div style="font-size:13px;font-weight:700;margin-bottom:16px;color:var(--text2)">DISK DRIVES</div>`;
+  d.disks.forEach(disk=>{
+    html+=`<div class="disk-bar-row">
+      <div class="hdr"><span class="device-label">${disk.device} <span style="color:var(--text3)">${disk.fstype}</span></span><span style="color:var(--text3)">${disk.used_gb} / ${disk.total_gb} GB</span></div>
+      <div class="prog-bar"><div class="prog-fill ${disk.percent>85?'fill-danger':disk.percent>65?'fill-amber':'fill-green'}" style="width:${disk.percent}%"></div></div>
+      <div style="font-size:10px;color:var(--text3);margin-top:3px;font-family:var(--mono)">${disk.mountpoint} — ${disk.percent}% used</div>
+    </div>`;
+  });
+  html+=`</div>`;
+
+  // CPU
+  html+=`<div class="card"><div style="font-size:13px;font-weight:700;margin-bottom:12px;color:var(--text2)">CPU CORES</div>
+    <div style="display:flex;gap:16px;margin-bottom:12px">
+      <div><div class="metric-label">Physical</div><div style="font-size:20px;font-weight:800">${d.cpu.cores_physical}</div></div>
+      <div><div class="metric-label">Logical</div><div style="font-size:20px;font-weight:800">${d.cpu.cores_logical}</div></div>
+      <div><div class="metric-label">Frequency</div><div style="font-size:20px;font-weight:800">${d.cpu.freq_mhz}<span style="font-size:12px;font-weight:400;color:var(--text3)"> MHz</span></div></div>
+    </div>
+    <div class="core-grid">
+      ${d.cpu.percent_per_core.map((v,i)=>`<div class="core-cell"><div style="font-size:9px;color:var(--text3)">C${i}</div><div class="cv">${v}%</div></div>`).join('')}
+    </div></div>`;
+
+  // Network
+  html+=`<div class="card"><div style="font-size:13px;font-weight:700;margin-bottom:12px;color:var(--text2)">NETWORK I/O</div>
+    <div class="grid2" style="margin-bottom:12px">
+      <div class="metric-card green" style="padding:12px"><div class="metric-label">Sent</div><div style="font-size:18px;font-weight:800">${d.network.sent_mb} <span style="font-size:12px;font-weight:400">MB</span></div></div>
+      <div class="metric-card blue" style="padding:12px"><div class="metric-label">Received</div><div style="font-size:18px;font-weight:800">${d.network.recv_mb} <span style="font-size:12px;font-weight:400">MB</span></div></div>
+    </div>
+    <div style="font-size:11px;color:var(--text3);margin-top:8px">Interfaces:</div>
+    <div style="margin-top:6px">${d.network.interfaces.map(i=>`<span class="tag">🌐 ${i.name} — ${i.ip}</span>`).join('')||'<span style="color:var(--text3);font-size:12px">No interfaces found</span>'}</div>
+    </div>`;
+
+  // Battery
+  html+=`<div class="card"><div style="font-size:13px;font-weight:700;margin-bottom:12px;color:var(--text2)">POWER & BATTERY</div>`;
+  if(d.battery){
+    const bt=d.battery;
+    html+=`<div style="font-size:40px;font-weight:800;color:${bt.percent>50?'var(--accent3)':bt.percent>20?'var(--accent4)':'var(--danger)'}">${bt.percent}%</div>
+      <div style="font-size:13px;color:var(--text3);margin-top:4px">${bt.plugged?'⚡ Plugged in':'🔋 On battery'}</div>
+      <div class="prog-bar" style="margin-top:12px"><div class="prog-fill ${bt.percent>50?'fill-green':bt.percent>20?'fill-amber':'fill-danger'}" style="width:${bt.percent}%"></div></div>`;
+  }else{
+    html+=`<div style="color:var(--text3);font-size:13px;margin-top:8px">⚡ Desktop / No battery detected</div>`;
+  }
+  html+=`</div></div>`;
+
+  document.getElementById('io-content').innerHTML=html;
+}
+
+// ─── TERMINAL ─────────────────────────────────────────────────────────────────
+const termBody=document.getElementById('term-body');
+
+function appendTerm(html){
+  termBody.innerHTML+=html;
+  termBody.scrollTop=termBody.scrollHeight;
+}
+
+async function runCmd(cmd){
+  if(cmd==='clear'||cmd==='cls'){clearTerm();return;}
+  if(cmd==='help'){
+    appendTerm(`<div class="term-output">
+<span style="color:var(--accent4)">Available commands:</span>
+  <span style="color:var(--accent)">ls / dir</span>   — list files
+  <span style="color:var(--accent)">pwd</span>         — current directory
+  <span style="color:var(--accent)">cat [file]</span>  — show file content
+  <span style="color:var(--accent)">echo [text]</span> — print text
+  <span style="color:var(--accent)">python3 -c</span>  — run python
+  <span style="color:var(--accent)">clear</span>        — clear terminal
+  <span style="color:var(--accent)">date</span>         — current date/time
+  <span style="color:var(--accent)">uname -a</span>    — system info
+  ...and any valid shell command
+</div>`);
+    return;
+  }
+  appendTerm(`<div class="term-output"><span class="cmd-echo">$ ${escHtml(cmd)}</span></div>`);
+  const r=await fetch('/api/terminal',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({cmd})});
+  const d=await r.json();
+  const isErr=d.output.startsWith('[ERROR]')||d.output.startsWith('[BLOCKED]');
+  appendTerm(`<div class="term-output ${isErr?'err':''}">${escHtml(d.output)}</div>`);
+}
+
+function escHtml(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+function clearTerm(){termBody.innerHTML='<div class="term-output">Terminal cleared.\n</div>';}
+
+document.getElementById('term-input').addEventListener('keydown',async e=>{
+  const inp=document.getElementById('term-input');
+  if(e.key==='Enter'){
+    const cmd=inp.value.trim();
+    if(!cmd)return;
+    termHistory.unshift(cmd);histIdx=-1;
+    inp.value='';
+    await runCmd(cmd);
+  }
+  if(e.key==='ArrowUp'){e.preventDefault();if(histIdx<termHistory.length-1){histIdx++;inp.value=termHistory[histIdx];}}
+  if(e.key==='ArrowDown'){e.preventDefault();if(histIdx>0){histIdx--;inp.value=termHistory[histIdx];}else{histIdx=-1;inp.value='';}}
+});
+
+// ─── INIT ─────────────────────────────────────────────────────────────────────
+loadStats();
+loadProcesses();
+setInterval(loadStats,3000);
+</script>
+</body>
+</html>
